@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1142936 HW06 井字棋 Tic-Tac-Toe - 許丞喆</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --cell:#273449; --x:#38bdf8; --o:#f472b6; --txt:#e2e8f0; --win:#facc15; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+         background:radial-gradient(circle at top,#1e3a5f,var(--bg) 70%); color:var(--txt);
+         font-family:"Segoe UI","Noto Sans TC",sans-serif; padding:20px; }
+  h1 { font-size:1.6rem; margin-bottom:4px; text-align:center; }
+  .sub { opacity:.7; margin-bottom:18px; font-size:.95rem; text-align:center; }
+  .score { display:flex; gap:14px; margin-bottom:16px; }
+  .score div { background:var(--card); padding:8px 16px; border-radius:10px; text-align:center; min-width:80px; }
+  .score b { display:block; font-size:1.4rem; }
+  .sx b { color:var(--x); } .so b { color:var(--o); }
+  #status { height:32px; font-size:1.15rem; margin-bottom:12px; transition:color .3s; }
+  .board { position:relative; display:grid; grid-template-columns:repeat(3,min(26vw,110px)); gap:10px;
+           background:var(--card); padding:12px; border-radius:16px; box-shadow:0 10px 40px #0008; }
+  .cell { width:min(26vw,110px); height:min(26vw,110px); background:var(--cell); border-radius:12px;
+          display:flex; align-items:center; justify-content:center; font-size:min(16vw,64px); font-weight:800;
+          cursor:pointer; user-select:none; transition:background .2s, transform .15s; }
+  .cell:hover:not(.taken) { background:#33435c; transform:scale(1.04); }
+  .cell.taken { cursor:default; }
+  .cell span { animation:pop .35s cubic-bezier(.2,1.6,.4,1); }
+  .cell.X span { color:var(--x); text-shadow:0 0 14px var(--x); }
+  .cell.O span { color:var(--o); text-shadow:0 0 14px var(--o); }
+  .cell.win { background:#3b3511; animation:pulse 1s infinite; }
+  .cell.win span { color:var(--win); text-shadow:0 0 18px var(--win); }
+  .board.thinking .cell { cursor:wait; }
+  @keyframes pop { 0%{transform:scale(0) rotate(-90deg);opacity:0} 100%{transform:scale(1) rotate(0);opacity:1} }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+  .board.draw { animation:shake .4s; }
+  button { margin-top:20px; padding:10px 28px; font-size:1rem; border:none; border-radius:10px; cursor:pointer;
+           background:linear-gradient(135deg,var(--x),var(--o)); color:#0f172a; font-weight:700; transition:transform .15s; }
+  button:hover { transform:translateY(-2px); }
+  footer { margin-top:18px; opacity:.5; font-size:.8rem; }
+</style>
+</head>
+<body>
+  <h1>井字棋 Tic-Tac-Toe</h1>
+  <div class="sub">1142936 許丞喆 · HW06｜你先手 (X)，電腦後手 (O)，電腦採 Minimax 不敗策略</div>
+  <div class="score">
+    <div class="sx">玩家 X<b id="sx">0</b></div>
+    <div>平手<b id="sd">0</b></div>
+    <div class="so">電腦 O<b id="so">0</b></div>
+  </div>
+  <div id="status">輪到你下棋</div>
+  <div class="board" id="board"></div>
+  <button id="reset">重新開始</button>
+  <footer>HW06-1142936-許丞喆</footer>
+
+<script>
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+let board, over, busy;
+const score = { X:0, O:0, D:0 };
+
+function winner(b) {
+  for (const l of LINES) {
+    const [a,c,d] = l;
+    if (b[a] && b[a] === b[c] && b[a] === b[d]) return { p:b[a], line:l };
+  }
+  return b.every(Boolean) ? { p:'D' } : null;
+}
+
+// Minimax：電腦 O 最大化、玩家 X 最小化，深度讓電腦盡早贏/盡晚輸
+function minimax(b, isO, depth) {
+  const w = winner(b);
+  if (w) return w.p === 'O' ? 10 - depth : w.p === 'X' ? depth - 10 : 0;
+  let best = isO ? -Infinity : Infinity;
+  for (let i = 0; i < 9; i++) {
+    if (b[i]) continue;
+    b[i] = isO ? 'O' : 'X';
+    const s = minimax(b, !isO, depth + 1);
+    b[i] = null;
+    best = isO ? Math.max(best, s) : Math.min(best, s);
+  }
+  return best;
+}
+
+function bestMove() {
+  let best = -Infinity, moves = [];
+  for (let i = 0; i < 9; i++) {
+    if (board[i]) continue;
+    board[i] = 'O';
+    const s = minimax(board, false, 1);
+    board[i] = null;
+    if (s > best) { best = s; moves = [i]; } else if (s === best) moves.push(i);
+  }
+  return moves[Math.floor(Math.random() * moves.length)]; // 同分隨機，增加變化
+}
+
+function render() {
+  boardEl.innerHTML = '';
+  board.forEach((v, i) => {
+    const c = document.createElement('div');
+    c.className = 'cell' + (v ? ' taken ' + v : '');
+    if (v) c.innerHTML = '<span>' + v + '</span>';
+    c.onclick = () => play(i);
+    boardEl.appendChild(c);
+  });
+}
+
+function place(i, p) {
+  board[i] = p;
+  const c = boardEl.children[i];
+  c.className = 'cell taken ' + p;
+  c.innerHTML = '<span>' + p + '</span>';
+}
+
+function check() {
+  const w = winner(board);
+  if (!w) return false;
+  over = true;
+  if (w.p === 'D') {
+    score.D++; statusEl.textContent = '平手！電腦守住了 🤝'; statusEl.style.color = '#facc15';
+    boardEl.classList.add('draw');
+  } else {
+    score[w.p]++;
+    w.line.forEach(i => boardEl.children[i].classList.add('win'));
+    statusEl.textContent = w.p === 'O' ? '電腦獲勝！🤖' : '你贏了！🎉';
+    statusEl.style.color = w.p === 'O' ? 'var(--o)' : 'var(--x)';
+  }
+  document.getElementById('sx').textContent = score.X;
+  document.getElementById('so').textContent = score.O;
+  document.getElementById('sd').textContent = score.D;
+  return true;
+}
+
+function play(i) {
+  if (over || busy || board[i]) return;
+  place(i, 'X');
+  if (check()) return;
+  busy = true;
+  boardEl.classList.add('thinking');
+  statusEl.textContent = '電腦思考中…'; statusEl.style.color = 'var(--o)';
+  setTimeout(() => {
+    place(bestMove(), 'O');
+    busy = false;
+    boardEl.classList.remove('thinking');
+    if (!check()) { statusEl.textContent = '輪到你下棋'; statusEl.style.color = ''; }
+  }, 450);
+}
+
+function reset() {
+  board = Array(9).fill(null); over = false; busy = false;
+  boardEl.classList.remove('draw', 'thinking');
+  statusEl.textContent = '輪到你下棋'; statusEl.style.color = '';
+  render();
+}
+document.getElementById('reset').onclick = reset;
+reset();
+</script>
+</body>
+</html>
